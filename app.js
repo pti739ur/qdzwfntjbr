@@ -1,5 +1,7 @@
 "use strict";
 
+window.APP_VERSION = "3";
+
 (function () {
   const C = window.CONFIG;
   const CARPETA_VIAJES = C.CARPETA_PENDIENTES || "DB/pendientes";
@@ -998,18 +1000,45 @@
     });
   }
 
+  // Evita que la pantalla se quede esperando para siempre
+  function conTiempo(promesa, ms, mensaje) {
+    return new Promise((ok, mal) => {
+      const t = setTimeout(() => mal(new Error(mensaje)), ms);
+      promesa.then((v) => { clearTimeout(t); ok(v); }, (e) => { clearTimeout(t); mal(e); });
+    });
+  }
+
   async function arrancar() {
-    enlazar();
-    pintarListas();
-    pintarEnviados();
-    pintarEstado();
-    try { await iniciarAuth(); } catch (e) { S.errorAuth = "No se pudo iniciar la sesión: " + (e.message || e); }
+    try {
+      enlazar();
+      pintarListas();
+      pintarEnviados();
+      pintarEstado();
+    } catch (e) {
+      S.errorAuth = "Error al preparar la página: " + (e.message || e);
+    }
+
+    try {
+      await conTiempo(
+        iniciarAuth(),
+        C.ESPERA_SESION_MS || 10000,
+        "La comprobación de la sesión tarda demasiado. Revisa la conexión y recarga la página."
+      );
+    } catch (e) {
+      S.errorAuth = S.errorAuth || ("No se pudo iniciar la sesión: " + (e.message || e));
+    }
+
     S.autenticando = false;
     pintarEstado();
+
     if (S.cuenta) {
-      irA(S.tab);
-      await vaciarCola(false);
-      if (navigator.onLine) cargarListas(false);
+      try {
+        irA(S.tab);
+        await vaciarCola(false);
+        if (navigator.onLine) cargarListas(false);
+      } catch (e) {
+        toast("Error al arrancar: " + (e.message || e), "error");
+      }
     }
   }
 
@@ -1017,5 +1046,9 @@
     window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
   }
 
-  arrancar();
+  arrancar().catch((e) => {
+    S.autenticando = false;
+    S.errorAuth = "Error al arrancar: " + (e.message || e);
+    try { pintarEstado(); } catch (e2) { /* sin más */ }
+  });
 })();

@@ -1,6 +1,6 @@
 // Guarda la aplicación en el móvil para que abra aunque no haya cobertura.
 // Primero intenta la red (así los cambios se reciben al subirlos); si falla, usa la copia.
-const CACHE = "gestiones-v2";
+const CACHE = "gestiones-v3";
 const BASE = [
   "./", "index.html", "app.js", "config.js", "manifest.webmanifest",
   "icon-192.png", "icon-512.png",

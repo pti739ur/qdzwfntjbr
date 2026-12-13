@@ -332,9 +332,24 @@ button.vac:active { filter: brightness(.9); }
 
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script src="config.js"></script>
-<script src="lib/msal-browser.min.js"></script>
-<script src="lib/sql-wasm.js"></script>
-<script src="app.js"></script>
+<script src="config.js?v=3"></script>
+<script src="lib/msal-browser.min.js?v=3"></script>
+<script src="lib/sql-wasm.js?v=3"></script>
+<script src="app.js?v=3"></script>
+<script>
+// Si en 6 segundos la página no ha arrancado, enseña por qué
+setTimeout(function () {
+  var b = document.getElementById("btn-login");
+  var m = document.getElementById("login-msg");
+  if (!b || b.textContent.indexOf("Comprobando") !== 0) return;
+  b.disabled = false;
+  b.textContent = "Recargar";
+  b.onclick = function () { location.href = location.pathname + "?r=" + Date.now(); };
+  m.className = "login-msg error";
+  m.textContent = "La página no ha arrancado. app.js: " + (window.APP_VERSION ? "versión " + window.APP_VERSION : "antiguo o no cargado") +
+    " · login: " + (window.msal ? "ok" : "no cargado") +
+    " · config: " + (window.CONFIG ? "ok" : "no cargado") + ".";
+}, 6000);
+</script>
 </body>
 </html>
