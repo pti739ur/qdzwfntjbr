@@ -151,12 +151,35 @@
     S.cuenta = S.msalApp.getActiveAccount();
   }
 
-  function iniciarSesion() {
-    if (!S.msalApp) { pintarAvisos(); return; }
-    S.msalApp.loginRedirect({
-      scopes: SCOPES,
-      loginHint: S.cuenta ? S.cuenta.username : undefined,
-    });
+  // Borra restos de un inicio de sesión que quedó a medias (solo estado temporal)
+  function limpiarInicioATrozos() {
+    for (const k of Object.keys(sessionStorage)) {
+      if (k.startsWith("msal.")) sessionStorage.removeItem(k);
+    }
+  }
+
+  async function iniciarSesion() {
+    if (!S.msalApp) {
+      const motivo = S.errorAuth || "El inicio de sesión no está disponible.";
+      toast(motivo, "error");
+      return;
+    }
+    try {
+      await S.msalApp.loginRedirect({
+        scopes: SCOPES,
+        loginHint: S.cuenta ? S.cuenta.username : undefined,
+      });
+    } catch (e) {
+      const codigo = e.errorCode || e.name || "error";
+      if (codigo === "interaction_in_progress") {
+        limpiarInicioATrozos();
+        toast("Había un inicio de sesión a medias. Vuelve a pulsar «Iniciar sesión».", "error");
+        return;
+      }
+      S.errorAuth = `Inicio de sesión (${codigo}): ${e.errorMessage || e.message}`;
+      pintarAvisos();
+      toast(S.errorAuth, "error");
+    }
   }
 
   function cerrarSesion() {
@@ -278,9 +301,9 @@
     if (S.errorAuth) avisos.push({ error: true, texto: S.errorAuth });
 
     if (!S.errorAuth && !S.cuenta) {
-      avisos.push({ texto: "Inicia sesión para enviar y consultar.", boton: ["Iniciar sesión", iniciarSesion] });
+      avisos.push({ texto: "Inicia sesión para enviar y consultar.", boton: ["Iniciar sesión", () => iniciarSesion()] });
     } else if (S.necesitaLogin) {
-      avisos.push({ texto: "La sesión ha caducado. Lo que apuntes queda en cola.", boton: ["Iniciar sesión", iniciarSesion] });
+      avisos.push({ texto: "La sesión ha caducado. Lo que apuntes queda en cola.", boton: ["Iniciar sesión", () => iniciarSesion()] });
     }
 
     const enCola = S.hist.filter((x) => x.estado === "cola").length;
@@ -310,7 +333,7 @@
       b.textContent = "Iniciar sesión";
       b.className = "sesion sin";
       b.disabled = false;
-      b.onclick = iniciarSesion;
+      b.onclick = () => iniciarSesion();
     }
 
     const cont = $("#contador");
