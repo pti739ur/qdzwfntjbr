@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Gestiones trabajo</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1E293B">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root {
+  color-scheme: light dark;
+  --fondo: #F8FAFC;
+  --superficie: #FFFFFF;
+  --texto: #1E293B;
+  --suave: #64748B;
+  --borde: #CBD5E1;
+  --primario: #2563EB;
+  --primario-osc: #1D4ED8;
+  --sobre-primario: #FFFFFF;
+  --secundario: #E2E8F0;
+  --zebra: #F1F5F9;
+  --barra: #1E293B;
+  --peligro: #DC2626;
+  --aviso-fondo: #FEF3C7;
+  --aviso-texto: #78350F;
+  --error-fondo: #FEE2E2;
+  --error-texto: #7F1D1D;
+  --ok: #15803D;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fondo: #0F172A;
+    --superficie: #1E293B;
+    --texto: #E2E8F0;
+    --suave: #94A3B8;
+    --borde: #334155;
+    --primario: #3B82F6;
+    --primario-osc: #60A5FA;
+    --sobre-primario: #0F172A;
+    --secundario: #334155;
+    --zebra: #172033;
+    --barra: #020617;
+    --peligro: #F87171;
+    --aviso-fondo: #422006;
+    --aviso-texto: #FDE68A;
+    --error-fondo: #450A0A;
+    --error-texto: #FECACA;
+    --ok: #4ADE80;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--fondo);
+  color: var(--texto);
+  font: 16px/1.4 system-ui, "Segoe UI", Roboto, sans-serif;
+  min-height: 100vh;
+  padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  -webkit-text-size-adjust: 100%;
+}
+[hidden] { display: none !important; }
+
+.barra {
+  background: var(--barra);
+  color: #fff;
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 16px 14px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  position: sticky; top: 0; z-index: 5;
+}
+.barra h1 { margin: 0; font-size: 18px; font-weight: 700; }
+.sesion {
+  font: inherit; font-size: 13px; color: #fff; background: transparent;
+  border: 1px solid rgba(255,255,255,.35); border-radius: 999px;
+  padding: 6px 12px; min-height: 34px; max-width: 55%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.sesion.sin { background: var(--primario); border-color: var(--primario); color: var(--sobre-primario); font-weight: 700; }
+
+#avisos { padding: 12px 16px 0; display: grid; gap: 8px; }
+.aviso {
+  border-radius: 8px; padding: 10px 12px; font-size: 14px;
+  background: var(--aviso-fondo); color: var(--aviso-texto);
+  display: flex; gap: 10px; align-items: center; justify-content: space-between;
+}
+.aviso.error { background: var(--error-fondo); color: var(--error-texto); }
+.aviso button { flex: none; }
+
+main { padding: 16px; max-width: 640px; margin: 0 auto; }
+h2 { font-size: 20px; margin: 4px 0 14px; }
+h3 { font-size: 15px; margin: 22px 0 8px; }
+
+label { display: block; font-size: 14px; font-weight: 600; margin: 0 0 14px; }
+label > span.pista { font-weight: 400; color: var(--suave); }
+input, select {
+  display: block; width: 100%; margin-top: 6px;
+  font: inherit; font-size: 16px; color: var(--texto);
+  background: var(--superficie);
+  border: 1px solid var(--borde); border-radius: 8px;
+  padding: 11px 12px; min-height: 48px;
+}
+input:disabled { background: var(--secundario); color: var(--suave); }
+input:focus-visible, select:focus-visible, button:focus-visible {
+  outline: 3px solid var(--primario); outline-offset: 1px;
+}
+.fila { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.nota { font-size: 13px; color: var(--suave); margin: -8px 0 14px; }
+
+button {
+  font: inherit; font-weight: 700; cursor: pointer;
+  border: 0; border-radius: 8px; padding: 12px 16px; min-height: 48px;
+  background: var(--primario); color: var(--sobre-primario);
+}
+button:active { background: var(--primario-osc); }
+button.sec { background: var(--secundario); color: var(--texto); font-weight: 600; }
+button.peligro { background: transparent; color: var(--peligro); border: 1px solid var(--peligro); }
+button.chico { min-height: 36px; padding: 6px 12px; font-size: 14px; }
+button.enviar { width: 100%; font-size: 17px; padding: 16px; margin-top: 4px; }
+button:disabled { opacity: .55; }
+
+.tabs {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
+  display: grid; grid-template-columns: repeat(3, 1fr);
+  background: var(--superficie); border-top: 1px solid var(--borde);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.tabs button {
+  background: transparent; color: var(--suave); border-radius: 0;
+  min-height: 60px; font-size: 14px; font-weight: 600;
+  border-top: 3px solid transparent;
+}
+.tabs button[aria-selected="true"] { color: var(--primario); border-top-color: var(--primario); }
+.contador {
+  display: inline-block; min-width: 20px; padding: 1px 6px; margin-left: 4px;
+  border-radius: 999px; background: var(--peligro); color: #fff; font-size: 12px;
+}
+
+.chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; margin: 0 -16px 12px; padding-inline: 16px; scrollbar-width: none; }
+.chips::-webkit-scrollbar { display: none; }
+.chips button { flex: none; min-height: 40px; padding: 8px 14px; background: var(--secundario); color: var(--texto); font-weight: 600; }
+.chips button[aria-pressed="true"] { background: var(--primario); color: var(--sobre-primario); }
+
+.saldo { background: var(--superficie); border: 1px solid var(--borde); border-radius: 10px; padding: 14px 16px; margin-bottom: 12px; }
+.saldo .valor { font-size: 34px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.saldo .valor small { font-size: 16px; font-weight: 600; color: var(--suave); }
+.saldo .detalle { color: var(--suave); font-size: 14px; margin-top: 4px; }
+
+.contenedor-tabla { overflow-x: auto; border: 1px solid var(--borde); border-radius: 10px; background: var(--superficie); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; }
+th, td { padding: 9px 10px; text-align: left; vertical-align: top; }
+th { font-weight: 700; color: var(--suave); border-bottom: 1px solid var(--borde); white-space: nowrap; }
+tbody tr:nth-child(even) { background: var(--zebra); }
+td.num, th.num { text-align: right; white-space: nowrap; }
+tr.pendiente td { font-style: italic; }
+
+.etiqueta { display: inline-block; border-radius: 4px; padding: 1px 7px; font-size: 12px; font-weight: 700; background: var(--secundario); color: var(--texto); white-space: nowrap; }
+.etiqueta.pend { background: var(--aviso-fondo); color: var(--aviso-texto); }
+.etiqueta.ok { background: transparent; color: var(--ok); border: 1px solid var(--ok); }
+.etiqueta.mal { background: var(--error-fondo); color: var(--error-texto); }
+
+.estado-datos { font-size: 13px; color: var(--suave); margin: 0 0 12px; display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+.vacio { color: var(--suave); padding: 24px 4px; text-align: center; }
+
+.tarjeta { background: var(--superficie); border: 1px solid var(--borde); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; }
+.tarjeta .cab { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.tarjeta .titulo { font-weight: 700; }
+.tarjeta .sub { color: var(--suave); font-size: 14px; margin: 2px 0 8px; }
+.tarjeta .motivo { font-size: 14px; color: var(--error-texto); background: var(--error-fondo); border-radius: 6px; padding: 6px 8px; margin: 6px 0; }
+.tarjeta .acciones { display: flex; gap: 8px; margin-top: 8px; }
+
+#toast {
+  position: fixed; left: 16px; right: 16px; bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+  z-index: 9; background: var(--barra); color: #fff; border-radius: 8px;
+  padding: 12px 14px; font-size: 15px; text-align: center;
+  opacity: 0; transform: translateY(8px); pointer-events: none;
+  transition: opacity .2s, transform .2s;
+}
+#toast.visible { opacity: 1; transform: none; }
+#toast.error { background: var(--peligro); }
+@media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
+</style>
+</head>
+<body>
+
+<header class="barra">
+  <h1>Gestiones trabajo</h1>
+  <button id="btn-sesion" class="sesion sin" type="button">Iniciar sesión</button>
+</header>
+
+<div id="avisos"></div>
+
+<main>
+  <!-- APUNTAR -->
+  <section id="vista-apuntar" aria-labelledby="t-apuntar">
+    <h2 id="t-apuntar">Apuntar horas de viaje</h2>
+    <form id="form" autocomplete="off" novalidate>
+      <label>Viaje
+        <select id="f-viaje"></select>
+      </label>
+
+      <label>OT
+        <input id="f-ot" list="lista-ots" autocapitalize="characters" spellcheck="false" placeholder="Escribe para buscar">
+        <datalist id="lista-ots"></datalist>
+      </label>
+      <p class="nota" id="nota-ot" hidden></p>
+
+      <label>Fecha
+        <input id="f-fecha" type="date" required>
+      </label>
+
+      <div class="fila">
+        <label>Horas ordinarias
+          <input id="f-ord" type="text" inputmode="decimal" placeholder="0">
+        </label>
+        <label>Horas extras
+          <input id="f-ext" type="text" inputmode="decimal" placeholder="0">
+        </label>
+      </div>
+
+      <label>Comentario <span class="pista" id="cuenta-coment">(0/20)</span>
+        <input id="f-coment" maxlength="20">
+      </label>
+
+      <button class="enviar" id="btn-enviar" type="submit">Enviar a OneDrive</button>
+    </form>
+
+    <p class="estado-datos" style="margin-top:18px">
+      <span id="estado-listas">Listas sin cargar</span>
+      <button class="sec chico" id="btn-listas" type="button">Actualizar listas</button>
+    </p>
+  </section>
+
+  <!-- CONSULTAR -->
+  <section id="vista-consultar" aria-labelledby="t-consultar" hidden>
+    <h2 id="t-consultar">Consultar</h2>
+    <p class="estado-datos">
+      <span id="estado-bd">Datos sin cargar</span>
+      <button class="sec chico" id="btn-bd" type="button">Actualizar datos</button>
+    </p>
+    <div class="chips" id="chips" role="group" aria-label="Qué consultar">
+      <button type="button" data-v="vacaciones">Vacaciones</button>
+      <button type="button" data-v="compensacion">Compensación</button>
+      <button type="button" data-v="profitsharing">Profitsharing</button>
+      <button type="button" data-v="viajes">Viajes</button>
+      <button type="button" data-v="festivos">Festivos</button>
+    </div>
+    <div id="resultado"></div>
+  </section>
+
+  <!-- ENVIADOS -->
+  <section id="vista-enviados" aria-labelledby="t-enviados" hidden>
+    <h2 id="t-enviados">Enviados</h2>
+    <p class="estado-datos">
+      <span>Estado de lo que has apuntado desde el móvil</span>
+      <button class="sec chico" id="btn-estados" type="button">Comprobar</button>
+    </p>
+    <div id="lista-enviados"></div>
+    <p style="margin-top:24px"><button class="sec chico" id="btn-salir" type="button">Cerrar sesión</button></p>
+  </section>
+</main>
+
+<nav class="tabs" role="tablist" aria-label="Secciones">
+  <button role="tab" data-t="apuntar" aria-selected="true" type="button">Apuntar</button>
+  <button role="tab" data-t="consultar" aria-selected="false" type="button">Consultar</button>
+  <button role="tab" data-t="enviados" aria-selected="false" type="button">Enviados<span class="contador" id="contador" hidden></span></button>
+</nav>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="config.js"></script>
+<script src="lib/msal-browser.min.js"></script>
+<script src="lib/sql-wasm.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
