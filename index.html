@@ -28,6 +28,8 @@
   --error-fondo: #FEE2E2;
   --error-texto: #7F1D1D;
   --ok: #15803D;
+  --vac: #0F766E;
+  --sobre-vac: #FFFFFF;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -48,6 +50,8 @@
     --error-fondo: #450A0A;
     --error-texto: #FECACA;
     --ok: #4ADE80;
+    --vac: #2DD4BF;
+    --sobre-vac: #042F2E;
   }
 }
 * { box-sizing: border-box; }
@@ -121,13 +125,13 @@ button:disabled { opacity: .55; }
 
 .tabs {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
-  display: grid; grid-template-columns: repeat(3, 1fr);
+  display: grid; grid-template-columns: repeat(4, 1fr);
   background: var(--superficie); border-top: 1px solid var(--borde);
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 .tabs button {
   background: transparent; color: var(--suave); border-radius: 0;
-  min-height: 60px; font-size: 14px; font-weight: 600;
+  min-height: 60px; font-size: 13px; font-weight: 600; padding: 8px 4px;
   border-top: 3px solid transparent;
 }
 .tabs button[aria-selected="true"] { color: var(--primario); border-top-color: var(--primario); }
@@ -169,6 +173,32 @@ tr.pendiente td { font-style: italic; }
 .tarjeta .motivo { font-size: 14px; color: var(--error-texto); background: var(--error-fondo); border-radius: 6px; padding: 6px 8px; margin: 6px 0; }
 .tarjeta .acciones { display: flex; gap: 8px; margin-top: 8px; }
 
+/* Pantalla de acceso */
+.pantalla-login {
+  min-height: calc(100vh - 70px); display: grid; place-content: center;
+  justify-items: center; gap: 14px; text-align: center; padding: 24px; max-width: 420px; margin: 0 auto;
+}
+.pantalla-login img { width: 84px; height: 84px; border-radius: 18px; }
+.pantalla-login h2 { margin: 0; font-size: 24px; }
+.pantalla-login p { margin: 0; color: var(--suave); }
+.pantalla-login button { width: 100%; font-size: 17px; padding: 16px; }
+.login-msg { min-height: 1.4em; font-size: 14px; }
+.login-msg.error { color: var(--peligro); }
+
+/* Para no confundir viaje y vacaciones */
+.insignia {
+  display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: .04em;
+  padding: 2px 8px; border-radius: 4px; text-transform: uppercase; vertical-align: middle;
+  background: var(--primario); color: var(--sobre-primario);
+}
+.insignia.vac { background: var(--vac); color: var(--sobre-vac); }
+.panel { border-left: 6px solid var(--primario); padding-left: 14px; }
+.panel.vac { border-left-color: var(--vac); }
+button.vac { background: var(--vac); color: var(--sobre-vac); }
+button.vac:active { filter: brightness(.9); }
+.tabs button.t-vac[aria-selected="true"] { color: var(--vac); border-top-color: var(--vac); }
+.saldo-vac { font-size: 14px; color: var(--suave); margin: 4px 0 16px; }
+
 #toast {
   position: fixed; left: 16px; right: 16px; bottom: calc(80px + env(safe-area-inset-bottom, 0px));
   z-index: 9; background: var(--barra); color: #fff; border-radius: 8px;
@@ -185,15 +215,26 @@ tr.pendiente td { font-style: italic; }
 
 <header class="barra">
   <h1>Gestiones trabajo</h1>
-  <button id="btn-sesion" class="sesion sin" type="button">Iniciar sesión</button>
+  <button id="btn-sesion" class="sesion" type="button" disabled hidden>Sesión</button>
 </header>
 
+<!-- PANTALLA PRINCIPAL: acceso -->
+<section id="pantalla-login" class="pantalla-login" aria-labelledby="t-login">
+  <img src="icon-192.png" alt="">
+  <h2 id="t-login">Gestiones trabajo</h2>
+  <p>Inicia sesión con tu cuenta de Microsoft para apuntar y consultar.</p>
+  <button id="btn-login" type="button" disabled>Comprobando sesión…</button>
+  <p class="login-msg" id="login-msg" role="alert"></p>
+</section>
+
+<div id="app" hidden>
 <div id="avisos"></div>
 
 <main>
-  <!-- APUNTAR -->
+  <!-- VIAJE -->
   <section id="vista-apuntar" aria-labelledby="t-apuntar">
-    <h2 id="t-apuntar">Apuntar horas de viaje</h2>
+    <div class="panel">
+    <h2 id="t-apuntar"><span class="insignia">Viaje</span> Apuntar horas de viaje</h2>
     <form id="form" autocomplete="off" novalidate>
       <label>Viaje
         <select id="f-viaje"></select>
@@ -222,13 +263,34 @@ tr.pendiente td { font-style: italic; }
         <input id="f-coment" maxlength="20">
       </label>
 
-      <button class="enviar" id="btn-enviar" type="submit">Enviar a OneDrive</button>
+      <button class="enviar" id="btn-enviar" type="submit">Enviar horas de viaje</button>
     </form>
+    </div>
 
     <p class="estado-datos" style="margin-top:18px">
       <span id="estado-listas">Listas sin cargar</span>
       <button class="sec chico" id="btn-listas" type="button">Actualizar listas</button>
     </p>
+  </section>
+
+  <!-- VACACIONES -->
+  <section id="vista-vacaciones" aria-labelledby="t-vac" hidden>
+    <div class="panel vac">
+    <h2 id="t-vac"><span class="insignia vac">Vacaciones</span> Apuntar día de vacaciones</h2>
+    <p class="saldo-vac" id="saldo-vac"></p>
+    <form id="form-vac" autocomplete="off" novalidate>
+      <label>Día de vacaciones
+        <input id="v-fecha" type="date" required>
+      </label>
+
+      <label>Comentario <span class="pista" id="cuenta-vac">(0/100)</span>
+        <input id="v-coment" maxlength="100" placeholder="Obligatorio">
+      </label>
+
+      <button class="enviar vac" id="btn-enviar-vac" type="submit">Enviar día de vacaciones</button>
+    </form>
+    </div>
+    <p class="nota" style="margin-top:14px">Cada envío es un solo día. Para varios días, envíalos uno a uno.</p>
   </section>
 
   <!-- CONSULTAR -->
@@ -243,7 +305,6 @@ tr.pendiente td { font-style: italic; }
       <button type="button" data-v="compensacion">Compensación</button>
       <button type="button" data-v="profitsharing">Profitsharing</button>
       <button type="button" data-v="viajes">Viajes</button>
-      <button type="button" data-v="festivos">Festivos</button>
     </div>
     <div id="resultado"></div>
   </section>
@@ -255,13 +316,16 @@ tr.pendiente td { font-style: italic; }
       <span>Estado de lo que has apuntado desde el móvil</span>
       <button class="sec chico" id="btn-estados" type="button">Comprobar</button>
     </p>
+    <p style="margin:0 0 12px"><button class="sec chico" id="btn-borrar-imp" type="button">Borrar importados de la lista</button></p>
     <div id="lista-enviados"></div>
     <p style="margin-top:24px"><button class="sec chico" id="btn-salir" type="button">Cerrar sesión</button></p>
   </section>
 </main>
+</div>
 
-<nav class="tabs" role="tablist" aria-label="Secciones">
-  <button role="tab" data-t="apuntar" aria-selected="true" type="button">Apuntar</button>
+<nav class="tabs" id="tabs" role="tablist" aria-label="Secciones" hidden>
+  <button role="tab" data-t="apuntar" aria-selected="true" type="button">Viaje</button>
+  <button role="tab" data-t="vacaciones" class="t-vac" aria-selected="false" type="button">Vacaciones</button>
   <button role="tab" data-t="consultar" aria-selected="false" type="button">Consultar</button>
   <button role="tab" data-t="enviados" aria-selected="false" type="button">Enviados<span class="contador" id="contador" hidden></span></button>
 </nav>

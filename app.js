@@ -2,9 +2,12 @@
 
 (function () {
   const C = window.CONFIG;
+  const CARPETA_VIAJES = C.CARPETA_PENDIENTES || "DB/pendientes";
+  const CARPETA_VACACIONES = C.CARPETA_PENDIENTES_VACACIONES || "DB/pendientes_vacaciones";
   const SCOPES = ["Files.ReadWrite"];
   const GRAPH = "https://graph.microsoft.com/v1.0";
   const MAX_COMENTARIO = 20;
+  const MAX_COMENTARIO_VAC = 100;
 
   const $ = (s, r = document) => r.querySelector(s);
 
@@ -82,16 +85,21 @@
   const S = {
     msalApp: null,
     cuenta: null,
+    autenticando: true,
     necesitaLogin: false,
     errorEnvio: null,
     errorAuth: null,
+    tab: "apuntar",
     listas: almacen.get("listas", null), // {viajes:[...], ots:[{nombre, profitsharing}], actualizadas}
-    hist: almacen.get("hist", []),       // imputaciones apuntadas desde este móvil
+    hist: almacen.get("hist", []),       // registros apuntados desde este móvil
     SQL: null,
     db: null,
-    dbMeta: null,                         // {eTag, lastModifiedDateTime, size, guardado}
+    dbMeta: null,
     vistaConsulta: almacen.get("vistaConsulta", "vacaciones"),
   };
+
+  const esVacaciones = (it) => it.tipo === "vacaciones";
+  const carpetaDe = (it) => (esVacaciones(it) ? CARPETA_VACACIONES : CARPETA_VIAJES);
 
   function guardarHist() {
     const cola = S.hist.filter((x) => x.estado === "cola");
@@ -160,8 +168,7 @@
 
   async function iniciarSesion() {
     if (!S.msalApp) {
-      const motivo = S.errorAuth || "El inicio de sesión no está disponible.";
-      toast(motivo, "error");
+      toast(S.errorAuth || "El inicio de sesión no está disponible.", "error");
       return;
     }
     try {
@@ -177,7 +184,7 @@
         return;
       }
       S.errorAuth = `Inicio de sesión (${codigo}): ${e.errorMessage || e.message}`;
-      pintarAvisos();
+      pintarEstado();
       toast(S.errorAuth, "error");
     }
   }
@@ -192,7 +199,7 @@
     if (!S.cuenta) throw new ErrSesion();
     try {
       const r = await S.msalApp.acquireTokenSilent({ scopes: SCOPES, account: S.cuenta });
-      if (S.necesitaLogin) { S.necesitaLogin = false; pintarAvisos(); }
+      if (S.necesitaLogin) { S.necesitaLogin = false; pintarEstado(); }
       return r.accessToken;
     } catch (e) {
       const pideLogin =
@@ -200,7 +207,7 @@
         /interaction_required|login_required|consent_required|no_account/.test(e.errorCode || "");
       if (pideLogin) {
         S.necesitaLogin = true;
-        pintarAvisos();
+        pintarEstado();
         throw new ErrSesion();
       }
       throw e;
@@ -291,55 +298,62 @@
   };
 
   // ------------------------------------------------------------------
-  // Avisos y cabecera
+  // Pantalla de acceso, cabecera y avisos
   // ------------------------------------------------------------------
+  function pintarAcceso() {
+    const dentro = !S.autenticando && !!S.cuenta && !S.necesitaLogin;
+    $("#pantalla-login").hidden = dentro;
+    $("#app").hidden = !dentro;
+    $("#tabs").hidden = !dentro;
+
+    const b = $("#btn-login");
+    const msg = $("#login-msg");
+    if (S.autenticando) {
+      b.disabled = true;
+      b.textContent = "Comprobando sesión…";
+      msg.textContent = "";
+      msg.className = "login-msg";
+    } else {
+      b.disabled = false;
+      b.textContent = "Iniciar sesión con Microsoft";
+      if (S.errorAuth) {
+        msg.textContent = S.errorAuth;
+        msg.className = "login-msg error";
+      } else if (S.necesitaLogin) {
+        msg.textContent = "La sesión ha caducado. Lo que tengas en cola se enviará al entrar.";
+        msg.className = "login-msg";
+      } else {
+        msg.textContent = "";
+        msg.className = "login-msg";
+      }
+    }
+
+    const pill = $("#btn-sesion");
+    pill.hidden = !dentro;
+    if (dentro) pill.textContent = S.cuenta.username || "Sesión iniciada";
+  }
+
   function pintarAvisos() {
     const caja = $("#avisos");
     caja.replaceChildren();
-    const avisos = [];
-
-    if (S.errorAuth) avisos.push({ error: true, texto: S.errorAuth });
-
-    if (!S.errorAuth && !S.cuenta) {
-      avisos.push({ texto: "Inicia sesión para enviar y consultar.", boton: ["Iniciar sesión", () => iniciarSesion()] });
-    } else if (S.necesitaLogin) {
-      avisos.push({ texto: "La sesión ha caducado. Lo que apuntes queda en cola.", boton: ["Iniciar sesión", () => iniciarSesion()] });
-    }
 
     const enCola = S.hist.filter((x) => x.estado === "cola").length;
     if (enCola && S.cuenta && !S.necesitaLogin) {
-      avisos.push({
-        error: !!S.errorEnvio,
-        texto: `${enCola} sin enviar${S.errorEnvio ? ": " + S.errorEnvio : "."}`,
-        boton: ["Reintentar", () => vaciarCola(true)],
-      });
-    }
-
-    for (const a of avisos) {
       caja.append(
-        h("div", { class: "aviso" + (a.error ? " error" : ""), role: "alert" },
-          h("span", {}, a.texto),
-          a.boton && h("button", { type: "button", class: "chico", onclick: a.boton[1] }, a.boton[0]))
+        h("div", { class: "aviso" + (S.errorEnvio ? " error" : ""), role: "alert" },
+          h("span", {}, `${enCola} sin enviar${S.errorEnvio ? ": " + S.errorEnvio : "."}`),
+          h("button", { type: "button", class: "chico", onclick: () => vaciarCola(true) }, "Reintentar"))
       );
     }
 
-    const b = $("#btn-sesion");
-    if (S.cuenta) {
-      b.textContent = S.cuenta.username || "Sesión iniciada";
-      b.className = "sesion";
-      b.onclick = null;
-      b.disabled = true;
-    } else {
-      b.textContent = "Iniciar sesión";
-      b.className = "sesion sin";
-      b.disabled = false;
-      b.onclick = () => iniciarSesion();
-    }
-
     const cont = $("#contador");
-    const pend = S.hist.filter((x) => x.estado === "cola").length;
-    cont.hidden = !pend;
-    cont.textContent = pend;
+    cont.hidden = !enCola;
+    cont.textContent = enCola;
+  }
+
+  function pintarEstado() {
+    pintarAcceso();
+    pintarAvisos();
   }
 
   // ------------------------------------------------------------------
@@ -404,7 +418,7 @@
   }
 
   // ------------------------------------------------------------------
-  // Formulario y cola de envío
+  // Formularios y cola de envío
   // ------------------------------------------------------------------
   function parsearHoras(texto, nombre) {
     const t = String(texto || "").trim().replace(",", ".");
@@ -421,7 +435,16 @@
     return "m" + Date.now().toString(36) + azar;
   }
 
-  async function enviarFormulario(ev) {
+  async function encolarYEnviar(registro, textoOk) {
+    S.hist.unshift(registro);
+    guardarHist();
+    pintarAvisos();
+    const ok = await vaciarCola(false);
+    if (ok) toast(textoOk);
+    else toast("Guardado en la cola: se enviará cuando haya conexión y sesión.");
+  }
+
+  async function enviarViaje(ev) {
     ev.preventDefault();
     try {
       const viaje = $("#f-viaje").value;
@@ -442,13 +465,6 @@
       if (comentario.length > MAX_COMENTARIO) throw new Error(`El comentario no puede superar ${MAX_COMENTARIO} caracteres.`);
 
       const id = nuevoId();
-      S.hist.unshift({
-        id,
-        creado: Date.now(),
-        estado: "cola",
-        datos: { id, viaje, ot: ot.nombre, fecha, horas_ordinarias: ho, horas_extras: he, comentario },
-      });
-      guardarHist();
       almacen.set("ultimoViaje", viaje);
 
       // Se vacían horas y comentario; viaje, OT y fecha se mantienen
@@ -458,10 +474,54 @@
       $("#cuenta-coment").textContent = `(0/${MAX_COMENTARIO})`;
       $("#f-ext").focus();
 
-      pintarAvisos();
-      const ok = await vaciarCola(false);
-      if (ok) toast("Enviado");
-      else toast("Guardado en la cola: se enviará cuando haya conexión y sesión.");
+      await encolarYEnviar({
+        id, creado: Date.now(), estado: "cola", tipo: "viaje",
+        datos: { id, viaje, ot: ot.nombre, fecha, horas_ordinarias: ho, horas_extras: he, comentario },
+      }, "Horas de viaje enviadas");
+    } catch (e) {
+      toast(e.message, "error");
+    }
+  }
+
+  function vacacionesYaApuntadas(fecha) {
+    // Apuntado desde el móvil y aún sin importar
+    if (S.hist.some((x) => esVacaciones(x) && (x.estado === "cola" || x.estado === "subido") && x.datos.fecha === fecha)) {
+      return "Ese día ya lo has apuntado desde el móvil y está pendiente de importar.";
+    }
+    // Ya figura en la copia de la base de datos
+    if (S.db) {
+      try {
+        if (consulta("SELECT 1 AS x FROM almacen_vacaciones WHERE fecha = ?", [fecha]).length) {
+          return "Ese día ya figura como vacaciones en la base de datos.";
+        }
+      } catch (e) { /* sin copia útil */ }
+    }
+    return null;
+  }
+
+  async function enviarVacaciones(ev) {
+    ev.preventDefault();
+    try {
+      const fecha = $("#v-fecha").value;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) throw new Error("Elige el día de vacaciones.");
+
+      const comentario = $("#v-coment").value.trim();
+      if (!comentario) throw new Error("Escribe un comentario.");
+      if (comentario.length > MAX_COMENTARIO_VAC) throw new Error(`El comentario no puede superar ${MAX_COMENTARIO_VAC} caracteres.`);
+
+      const repetido = vacacionesYaApuntadas(fecha);
+      if (repetido) throw new Error(repetido);
+
+      if (!confirm(`¿Apuntar un día de VACACIONES el ${fmtFecha(fecha)}?\n\nComentario: ${comentario}`)) return;
+
+      const id = nuevoId();
+      $("#v-coment").value = "";
+      $("#cuenta-vac").textContent = `(0/${MAX_COMENTARIO_VAC})`;
+
+      await encolarYEnviar({
+        id, creado: Date.now(), estado: "cola", tipo: "vacaciones",
+        datos: { id, tipo: "vacaciones", fecha, comentario },
+      }, "Día de vacaciones enviado");
     } catch (e) {
       toast(e.message, "error");
     }
@@ -477,7 +537,7 @@
     let todo = true;
     try {
       for (const it of pendientes.slice().reverse()) {
-        const r = await graph(rutaDrive(`${C.CARPETA_PENDIENTES}/${it.id}.json`) + ":/content", {
+        const r = await graph(rutaDrive(`${carpetaDe(it)}/${it.id}.json`) + ":/content", {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(it.datos),
@@ -514,6 +574,8 @@
   function pintarEnviados() {
     const caja = $("#lista-enviados");
     caja.replaceChildren();
+    $("#btn-borrar-imp").disabled = !S.hist.some((x) => x.estado === "importado");
+
     const visibles = S.hist.filter((x) => x.estado !== "anulado");
     if (!visibles.length) {
       caja.append(h("p", { class: "vacio" }, "Aún no has apuntado nada desde este móvil."));
@@ -521,18 +583,29 @@
     }
     for (const it of visibles) {
       const d = it.datos;
+      const vac = esVacaciones(it);
       const [txt, cls] = ETIQUETAS[it.estado] || [it.estado, ""];
-      const horas = [];
-      if (d.horas_ordinarias) horas.push(`${nf2.format(d.horas_ordinarias)} h ord.`);
-      if (d.horas_extras) horas.push(`${nf2.format(d.horas_extras)} h extra`);
+
+      let titulo, sub;
+      if (vac) {
+        titulo = [h("span", { class: "insignia vac" }, "Vacaciones"), " ", fmtFecha(d.fecha)];
+        sub = d.comentario;
+      } else {
+        const horas = [];
+        if (d.horas_ordinarias) horas.push(`${nf2.format(d.horas_ordinarias)} h ord.`);
+        if (d.horas_extras) horas.push(`${nf2.format(d.horas_extras)} h extra`);
+        titulo = [h("span", { class: "insignia" }, "Viaje"), ` ${d.viaje} · OT ${d.ot}`];
+        sub = `${fmtFecha(d.fecha)} · ${horas.join(" + ")}${d.comentario ? " · " + d.comentario : ""}`;
+      }
+
       caja.append(
         h("div", { class: "tarjeta" },
           h("div", { class: "cab" },
-            h("span", { class: "titulo" }, `${d.viaje} · OT ${d.ot}`),
+            h("span", { class: "titulo" }, titulo),
             h("span", { class: "etiqueta " + cls }, txt)),
-          h("div", { class: "sub" },
-            `${fmtFecha(d.fecha)} · ${horas.join(" + ")}${d.comentario ? " · " + d.comentario : ""}`),
-          it.estado === "rechazado" && h("div", { class: "motivo" }, it.motivo || "El PC no ha podido importarlo. Revisa pendientes\\errores."),
+          h("div", { class: "sub" }, sub),
+          it.estado === "rechazado" && h("div", { class: "motivo" },
+            it.motivo || "El PC no ha podido importarlo. Revisa la carpeta errores."),
           (it.estado === "cola" || it.estado === "subido" || it.estado === "rechazado") &&
             h("div", { class: "acciones" },
               h("button", { type: "button", class: "peligro chico", onclick: () => anular(it.id) },
@@ -542,13 +615,23 @@
     }
   }
 
+  function borrarImportados() {
+    const n = S.hist.filter((x) => x.estado === "importado").length;
+    if (!n) { toast("No hay registros importados."); return; }
+    if (!confirm(`¿Quitar de esta lista los ${n} registros ya importados?\n\nNo se borra nada de la base de datos: solo desaparecen de la lista del móvil.`)) return;
+    S.hist = S.hist.filter((x) => x.estado !== "importado" && x.estado !== "anulado");
+    guardarHist();
+    pintarEnviados();
+    toast(n === 1 ? "1 registro quitado de la lista" : `${n} registros quitados de la lista`);
+  }
+
   async function anular(id) {
     const it = S.hist.find((x) => x.id === id);
     if (!it) return;
     if (!confirm("¿Anular este registro?")) return;
     try {
       if (it.estado === "subido") {
-        const r = await graph(rutaDrive(`${C.CARPETA_PENDIENTES}/${id}.json`), { method: "DELETE" });
+        const r = await graph(rutaDrive(`${carpetaDe(it)}/${id}.json`), { method: "DELETE" });
         if (r.status === 404) {
           toast("Ya no está en pendientes: el PC lo habrá importado. Corrígelo en el PC.", "error");
           await refrescarEstados(false);
@@ -571,20 +654,23 @@
     const subidos = S.hist.filter((x) => x.estado === "subido");
     if (!subidos.length) { if (avisar) toast("No hay nada pendiente de importar."); return; }
     try {
-      const enPend = await listarNombres(C.CARPETA_PENDIENTES);
-      let enErr = null;
-      for (const it of subidos) {
-        const f = it.id + ".json";
-        if (enPend.has(f)) continue;
-        if (enErr === null) enErr = await listarNombres(C.CARPETA_PENDIENTES + "/errores");
-        if (enErr.has(f)) {
-          it.estado = "rechazado";
-          try {
-            const m = await descargar(`${C.CARPETA_PENDIENTES}/errores/${f}.txt`);
-            if (m) it.motivo = new TextDecoder().decode(m.buf);
-          } catch (e) { /* sin motivo */ }
-        } else {
-          it.estado = "importado";
+      for (const carpeta of new Set(subidos.map(carpetaDe))) {
+        const delGrupo = subidos.filter((x) => carpetaDe(x) === carpeta);
+        const enPend = await listarNombres(carpeta);
+        let enErr = null;
+        for (const it of delGrupo) {
+          const f = it.id + ".json";
+          if (enPend.has(f)) continue;
+          if (enErr === null) enErr = await listarNombres(carpeta + "/errores");
+          if (enErr.has(f)) {
+            it.estado = "rechazado";
+            try {
+              const m = await descargar(`${carpeta}/errores/${f}.txt`);
+              if (m) it.motivo = new TextDecoder().decode(m.buf);
+            } catch (e) { /* sin motivo */ }
+          } else {
+            it.estado = "importado";
+          }
         }
       }
       guardarHist();
@@ -631,6 +717,19 @@
     e.textContent = `Copia del PC del ${cuando} (${fmtTamano(m.size || 0)})`;
   }
 
+  function pintarSaldoVacaciones() {
+    const e = $("#saldo-vac");
+    if (!S.db) { e.textContent = "Para ver tu saldo, descarga los datos en Consultar."; return; }
+    try {
+      const fila =
+        consulta("SELECT total FROM vacaciones WHERE fecha <= ? ORDER BY n DESC LIMIT 1", [hoyISO()])[0] ||
+        consulta("SELECT total FROM vacaciones ORDER BY n DESC LIMIT 1")[0];
+      e.textContent = fila ? `Saldo a hoy según la copia del PC: ${nfDias.format(fila.total)} días` : "";
+    } catch (err) {
+      e.textContent = "";
+    }
+  }
+
   async function cargarBDLocal() {
     if (S.db) return true;
     try {
@@ -671,6 +770,7 @@
       boton.disabled = false;
       pintarEstadoBD();
       pintarConsulta();
+      pintarSaldoVacaciones();
     }
   }
 
@@ -705,11 +805,14 @@
     const final = consulta("SELECT total FROM vacaciones ORDER BY n DESC LIMIT 1")[0];
     const filas = consulta("SELECT fecha, tipo, comentario, total FROM vacaciones ORDER BY n DESC LIMIT 15");
     if (!final) return vacio("No hay datos de vacaciones.");
-    const detalle = aHoy && aHoy.total !== final.total
-      ? `Con lo ya planificado: ${nfDias.format(final.total)} días`
-      : null;
+
+    const partes = [];
+    if (aHoy && aHoy.total !== final.total) partes.push(`Con lo ya planificado: ${nfDias.format(final.total)} días`);
+    const pend = S.hist.filter((x) => esVacaciones(x) && (x.estado === "cola" || x.estado === "subido")).length;
+    if (pend) partes.push(`${pend} día(s) apuntados desde el móvil, pendientes de importar y no incluidos en el saldo`);
+
     return h("div", {},
-      saldo(nfDias.format(aHoy ? aHoy.total : final.total), "días disponibles hoy", detalle),
+      saldo(nfDias.format(aHoy ? aHoy.total : final.total), "días disponibles hoy", partes.join(" · ") || null),
       h("h3", {}, "Últimos movimientos"),
       tabla([
         { t: "Fecha", v: (f) => fmtFecha(f.fecha) },
@@ -771,7 +874,8 @@
 
     // Lo apuntado en este móvil que el PC aún no ha importado
     const pend = S.hist
-      .filter((x) => (x.estado === "cola" || x.estado === "subido") && x.datos.viaje.toLowerCase() === nombreActual.toLowerCase())
+      .filter((x) => !esVacaciones(x) && (x.estado === "cola" || x.estado === "subido") &&
+        String(x.datos.viaje).toLowerCase() === nombreActual.toLowerCase())
       .map((x) => ({
         fecha: x.datos.fecha, ot: x.datos.ot, ho: x.datos.horas_ordinarias,
         he: x.datos.horas_extras, comentario: x.datos.comentario, pendiente: true,
@@ -803,28 +907,6 @@
         : vacio("Este viaje aún no tiene imputaciones."));
   }
 
-  const COLOR_FESTIVO = {
-    nacional: ["#D9534F", "#fff"], autonomico: ["#8E44AD", "#fff"],
-    local: ["#F0AD4E", "#000"], convenio: ["#5BC0DE", "#000"],
-  };
-
-  function vistaFestivos() {
-    const filas = consulta("SELECT * FROM festivos WHERE fecha >= ? ORDER BY fecha LIMIT 25", [hoyISO()]);
-    if (!filas.length) return vacio("No hay festivos próximos en la base de datos.");
-    return h("div", {},
-      h("h3", {}, "Próximos festivos"),
-      tabla([
-        { t: "Fecha", v: (f) => fmtFecha(f.fecha) },
-        { t: "Tipo", v: (f) => {
-            const c = COLOR_FESTIVO[f.tipo];
-            return h("span", { class: "etiqueta", style: c ? `background:${c[0]};color:${c[1]}` : "" }, f.tipo || "");
-          } },
-        { t: "Detalle", v: (f) => Object.entries(f)
-            .filter(([k, v]) => !["id", "fecha", "tipo"].includes(k) && typeof v === "string" && v)
-            .map(([, v]) => v).join(" · ") },
-      ], filas));
-  }
-
   const VISTAS = {
     vacaciones: () => vistaVacaciones(),
     compensacion: () => vistaHoras("compensacion",
@@ -832,10 +914,10 @@
     profitsharing: () => vistaHoras("profitsharing",
       { trabajar: "Trabajado", cobrar: "Cobrado", reg: "Regularización" }, "horas de profitsharing hoy", true),
     viajes: () => vistaViajes(),
-    festivos: () => vistaFestivos(),
   };
 
   function pintarConsulta() {
+    if (!VISTAS[S.vistaConsulta]) S.vistaConsulta = "vacaciones";
     for (const b of document.querySelectorAll("#chips button")) {
       b.setAttribute("aria-pressed", String(b.dataset.v === S.vistaConsulta));
     }
@@ -858,14 +940,18 @@
   // Pestañas
   // ------------------------------------------------------------------
   async function irA(nombre) {
+    S.tab = nombre;
     for (const b of document.querySelectorAll(".tabs button")) {
       b.setAttribute("aria-selected", String(b.dataset.t === nombre));
     }
-    for (const t of ["apuntar", "consultar", "enviados"]) {
+    for (const t of ["apuntar", "vacaciones", "consultar", "enviados"]) {
       $("#vista-" + t).hidden = t !== nombre;
     }
     window.scrollTo(0, 0);
-    if (nombre === "consultar") {
+    if (nombre === "vacaciones") {
+      if (!S.db) await cargarBDLocal();
+      pintarSaldoVacaciones();
+    } else if (nombre === "consultar") {
       if (!S.db) await cargarBDLocal();
       pintarEstadoBD();
       pintarConsulta();
@@ -881,15 +967,22 @@
   // ------------------------------------------------------------------
   function enlazar() {
     $("#f-fecha").value = hoyISO();
-    $("#form").addEventListener("submit", enviarFormulario);
+    $("#v-fecha").value = hoyISO();
+    $("#form").addEventListener("submit", enviarViaje);
+    $("#form-vac").addEventListener("submit", enviarVacaciones);
     $("#f-ot").addEventListener("input", actualizarTipoOT);
     $("#f-viaje").addEventListener("change", (e) => almacen.set("ultimoViaje", e.target.value));
     $("#f-coment").addEventListener("input", (e) => {
       $("#cuenta-coment").textContent = `(${e.target.value.length}/${MAX_COMENTARIO})`;
     });
+    $("#v-coment").addEventListener("input", (e) => {
+      $("#cuenta-vac").textContent = `(${e.target.value.length}/${MAX_COMENTARIO_VAC})`;
+    });
+    $("#btn-login").addEventListener("click", () => iniciarSesion());
     $("#btn-listas").addEventListener("click", () => cargarListas(true));
     $("#btn-bd").addEventListener("click", () => actualizarBD(false));
     $("#btn-estados").addEventListener("click", () => refrescarEstados(true));
+    $("#btn-borrar-imp").addEventListener("click", borrarImportados);
     $("#btn-salir").addEventListener("click", cerrarSesion);
     for (const b of document.querySelectorAll(".tabs button")) b.addEventListener("click", () => irA(b.dataset.t));
     for (const b of document.querySelectorAll("#chips button")) {
@@ -908,11 +1001,13 @@
   async function arrancar() {
     enlazar();
     pintarListas();
-    pintarAvisos();
     pintarEnviados();
+    pintarEstado();
     try { await iniciarAuth(); } catch (e) { S.errorAuth = "No se pudo iniciar la sesión: " + (e.message || e); }
-    pintarAvisos();
+    S.autenticando = false;
+    pintarEstado();
     if (S.cuenta) {
+      irA(S.tab);
       await vaciarCola(false);
       if (navigator.onLine) cargarListas(false);
     }
